@@ -152,14 +152,14 @@ func TestRemovePreservesManifestOnSettingsFailure(t *testing.T) {
 			t.Fatal("lost manifest on settings failure")
 		}
 	}
-	if err := os.WriteFile(tm.settingsPath, []byte(`{"mcpServers":{"existing":{"type":"http","url":"https://example.org"}}}`), 0600); err != nil {
+	if err := os.WriteFile(tm.settingsPath, []byte(`{"mcpServers":{"existing":{"type":"http","url":"https://example.org"},"foreign":{"command":123}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Remove("entry"); err != nil {
 		t.Fatal(err)
 	}
 	got := tm.FormatToolList()
-	if !strings.Contains(got, "registered: existing (custom)") || !strings.Contains(got, "unavailable: fetch") {
+	if !strings.Contains(got, "registered: existing (custom)") || !strings.Contains(got, "registered: foreign (custom)") || !strings.Contains(got, "unavailable: fetch") {
 		t.Fatal(got)
 	}
 }

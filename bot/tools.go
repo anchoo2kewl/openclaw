@@ -175,11 +175,12 @@ func (tm *ToolManager) ListEnabled() map[string]mcpServerConfig {
 	}
 	enabled := make(map[string]mcpServerConfig)
 	for name, raw := range servers {
-		var config *mcpServerConfig
-		if json.Unmarshal(raw, &config) != nil || config == nil {
-			return nil
+		var config mcpServerConfig
+		if json.Unmarshal(raw, &config) != nil {
+			// Other clients can register servers with different field types.
+			config = mcpServerConfig{}
 		}
-		enabled[name] = *config
+		enabled[name] = config
 	}
 	return enabled
 }
