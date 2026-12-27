@@ -45,7 +45,11 @@ const publicOrigins = (process.env.OPENCLAW_PUBLIC_ORIGINS || "")
   .map(s => s.trim())
   .filter(Boolean);
 cfg.gateway.controlUi = requireObject(cfg.gateway.controlUi === undefined ? {} : cfg.gateway.controlUi);
-const existing = new Set(cfg.gateway.controlUi.allowedOrigins || []);
+const { allowedOrigins = [] } = cfg.gateway.controlUi;
+if (!Array.isArray(allowedOrigins) || !allowedOrigins.every(origin => typeof origin === "string")) {
+  throw new Error("Expected an array of origins");
+}
+const existing = new Set(allowedOrigins);
 existing.add("http://localhost:18789");
 existing.add("http://127.0.0.1:18789");
 for (const o of publicOrigins) existing.add(o);
@@ -61,9 +65,9 @@ cfg.channels.telegram = { enabled: false };
 // bot container'\''s CLAUDE_CODE_OAUTH_TOKEN) supplies the credential.
 // We never persist the key into this JSON file — only the chosen model
 // identifier — so keep the file private because it contains the gateway token.
-cfg.agents = cfg.agents || {};
-cfg.agents.defaults = cfg.agents.defaults || {};
-cfg.agents.defaults.model = cfg.agents.defaults.model || {};
+cfg.agents = requireObject(cfg.agents === undefined ? {} : cfg.agents);
+cfg.agents.defaults = requireObject(cfg.agents.defaults === undefined ? {} : cfg.agents.defaults);
+cfg.agents.defaults.model = requireObject(cfg.agents.defaults.model === undefined ? {} : cfg.agents.defaults.model);
 if (!cfg.agents.defaults.model.primary) {
   cfg.agents.defaults.model.primary = "anthropic/claude-sonnet-4-5";
 }
