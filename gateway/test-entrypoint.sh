@@ -34,7 +34,7 @@ for invalid in '[]' 'null' '{"gateway":[]}' '{"gateway":null}' '{"gateway":{"con
   test "$(cat "$tmp/openclaw.json")" = "$invalid"
   test ! -e "$tmp/started"
 done
-printf '{"other":1}' > "$tmp/openclaw.json"
+printf '{"other":1,"agents":{"defaults":{"model":"provider/model"}}}' > "$tmp/openclaw.json"
 ./entrypoint.sh >/dev/null
 test -f "$tmp/started"
 node -e '
@@ -44,6 +44,7 @@ const path = process.argv[1];
 const config = JSON.parse(fs.readFileSync(path));
 assert.equal(fs.statSync(path).mode & 0o777, 0o600);
 assert.equal(config.other, 1);
+assert.equal(config.agents.defaults.model.primary, "provider/model");
 assert.equal(config.gateway.auth.mode, "token");
 assert(config.gateway.auth.token === process.env.OPENCLAW_GATEWAY_TOKEN);
 assert.equal(config.gateway.bind, "lan");

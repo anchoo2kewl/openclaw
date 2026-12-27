@@ -67,7 +67,8 @@ cfg.channels.telegram = { enabled: false };
 // identifier — so keep the file private because it contains the gateway token.
 cfg.agents = requireObject(cfg.agents === undefined ? {} : cfg.agents);
 cfg.agents.defaults = requireObject(cfg.agents.defaults === undefined ? {} : cfg.agents.defaults);
-cfg.agents.defaults.model = requireObject(cfg.agents.defaults.model === undefined ? {} : cfg.agents.defaults.model);
+const { model = {} } = cfg.agents.defaults;
+cfg.agents.defaults.model = typeof model === "string" ? { primary: model } : requireObject(model);
 if (!cfg.agents.defaults.model.primary) {
   cfg.agents.defaults.model.primary = "anthropic/claude-sonnet-4-5";
 }
