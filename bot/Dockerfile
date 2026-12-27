@@ -3,7 +3,7 @@
 # openclaw — Go binary + Claude Code CLI in one container.
 
 # ---- Stage 1: build the static Go binary ---------------------------------
-FROM golang:1.27.5-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 
 WORKDIR /src
 
@@ -13,7 +13,8 @@ RUN go mod download
 
 COPY *.go ./
 
-ENV CGO_ENABLED=0 GOFLAGS="-trimpath"
+ARG TARGETARCH
+ENV GOARCH=$TARGETARCH CGO_ENABLED=0 GOFLAGS="-trimpath"
 RUN go build -ldflags="-s -w" -o /openclaw .
 
 # ---- Stage 2: runtime (Node for claude CLI + our binary) -----------------
@@ -25,7 +26,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates git curl ripgrep jq tini \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g npm@12.2.3 && npm install -g @anthropic-ai/claude-code@2.1.358 \
+    && npm install -g npm@12.2.3 && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358 \
     && claude --version
 
 # GitHub CLI for PR creation from /pr command.

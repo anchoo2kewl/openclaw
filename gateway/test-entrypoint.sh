@@ -12,6 +12,18 @@ if ./entrypoint.sh 2>/dev/null; then exit 1; fi
 test ! -e "$tmp/started"
 export OPENCLAW_GATEWAY_TOKEN
 OPENCLAW_GATEWAY_TOKEN=$(openssl rand -hex 32)
+./entrypoint.sh >/dev/null
+test -f "$tmp/started"
+node -e '
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const path = process.argv[1];
+const cfg = JSON.parse(fs.readFileSync(path));
+assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+assert.equal(cfg.gateway.auth.mode, "token");
+assert.equal(cfg.gateway.bind, "lan");
+' "$tmp/openclaw.json"
+rm "$tmp/started"
 printf 'invalid' > "$tmp/openclaw.json"
 if ./entrypoint.sh 2>/dev/null; then exit 1; fi
 test "$(cat "$tmp/openclaw.json")" = invalid

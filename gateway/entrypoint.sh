@@ -61,9 +61,14 @@ if (!cfg.agents.defaults.model.primary) {
   cfg.agents.defaults.model.primary = "anthropic/claude-sonnet-4-5";
 }
 
-const tmp = path + "." + process.pid;
-fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-fs.renameSync(tmp, path);
+const tmp = path + "." + crypto.randomUUID();
+try {
+  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  fs.renameSync(tmp, path);
+} catch (err) {
+  if (err.code !== "EEXIST") fs.rmSync(tmp, { force: true });
+  throw err;
+}
 console.log("gateway: config merged into " + path);
 console.log("gateway: allowed origins: " + cfg.gateway.controlUi.allowedOrigins.join(", "));
 console.log("gateway: default model: " + cfg.agents.defaults.model.primary);
