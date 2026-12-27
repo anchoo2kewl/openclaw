@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -87,6 +88,13 @@ func (tm *ToolManager) saveSettings(s claudeSettings) error {
 	return os.WriteFile(tm.settingsPath, data, 0o600)
 }
 
+func checkCommand(command string) error {
+	if _, err := exec.LookPath(command); err != nil {
+		return fmt.Errorf("command %q is unavailable in this runtime", command)
+	}
+	return nil
+}
+
 // EnableTool enables a built-in tool by name.
 func (tm *ToolManager) EnableTool(name string) error {
 	name = strings.ToLower(strings.TrimSpace(name))
@@ -95,6 +103,9 @@ func (tm *ToolManager) EnableTool(name string) error {
 		return fmt.Errorf("unknown tool '%s'. Available: %s", name, tm.AvailableToolNames())
 	}
 
+	if err := checkCommand(builtin.Config.Command); err != nil {
+		return err
+	}
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 
@@ -128,8 +139,10 @@ func (tm *ToolManager) ListEnabled() map[string]mcpServerConfig {
 // AvailableToolNames returns a comma-separated list of built-in tool names.
 func (tm *ToolManager) AvailableToolNames() string {
 	names := make([]string, 0, len(builtinTools))
-	for name := range builtinTools {
-		names = append(names, name)
+	for name, tool := range builtinTools {
+		if checkCommand(tool.Config.Command) == nil {
+			names = append(names, name)
+		}
 	}
 	return strings.Join(names, ", ")
 }
@@ -142,7 +155,9 @@ func (tm *ToolManager) FormatToolList() string {
 	sb.WriteString("Available tools:\n")
 	for name, tool := range builtinTools {
 		status := "  "
-		if _, ok := enabled[name]; ok {
+		if checkCommand(tool.Config.Command) != nil {
+			status = "unavailable"
+		} else if _, ok := enabled[name]; ok {
 			status = "✅"
 		}
 		fmt.Fprintf(&sb, "%s %s — %s\n", status, name, tool.Description)
