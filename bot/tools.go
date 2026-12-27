@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -79,8 +80,15 @@ func (tm *ToolManager) readSettings() (map[string]json.RawMessage, map[string]js
 			return nil, nil, fmt.Errorf("invalid mcpServers object")
 		}
 	}
+	for _, raw := range servers {
+		if len(raw) == 0 || raw[0] != '{' {
+			return nil, nil, fmt.Errorf("invalid server definition")
+		}
+	}
 	return root, servers, nil
 }
+
+var errNotEnabled = errors.New("tool is not enabled")
 
 func (tm *ToolManager) updateServer(name string, config *mcpServerConfig) error {
 	tm.mu.Lock()
@@ -91,7 +99,7 @@ func (tm *ToolManager) updateServer(name string, config *mcpServerConfig) error 
 	}
 	if config == nil {
 		if _, ok := servers[name]; !ok {
-			return fmt.Errorf("tool '%s' is not enabled", name)
+			return fmt.Errorf("%s: %w", name, errNotEnabled)
 		}
 		delete(servers, name)
 	} else {
@@ -118,6 +126,9 @@ func replacePrivateFile(path string, data []byte) error {
 	}
 	defer os.Remove(tmp.Name())
 	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if closeErr := tmp.Close(); err != nil {
 		return err
 	} else if closeErr != nil {
@@ -164,10 +175,11 @@ func (tm *ToolManager) ListEnabled() map[string]mcpServerConfig {
 	}
 	enabled := make(map[string]mcpServerConfig)
 	for name, raw := range servers {
-		var config mcpServerConfig
-		if json.Unmarshal(raw, &config) == nil {
-			enabled[name] = config
+		var config *mcpServerConfig
+		if json.Unmarshal(raw, &config) != nil || config == nil {
+			return nil
 		}
+		enabled[name] = *config
 	}
 	return enabled
 }

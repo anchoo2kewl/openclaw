@@ -160,14 +160,12 @@ func (ps *PluginStore) Remove(name string) error {
 		return fmt.Errorf("plugin '%s' is not installed", name)
 	}
 
-	os.Remove(manifestPath)
-
-	// Remove from MCP settings.
 	if ps.tools != nil {
-		ps.tools.DisableTool(name)
+		if err := ps.tools.DisableTool(name); err != nil && !errors.Is(err, errNotEnabled) {
+			return err
+		}
 	}
-
-	return nil
+	return os.Remove(manifestPath)
 }
 
 // List returns all installed plugins.

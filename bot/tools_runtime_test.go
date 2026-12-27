@@ -132,3 +132,34 @@ func TestSettingsPreserveOtherKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestRemovePreservesManifestOnSettingsFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	tm := NewToolManager(dir)
+	store := NewPluginStore(filepath.Join(dir, "plugins"), tm)
+	if err := store.InstallCustom("entry", "/bin/sh", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"{", `{"mcpServers":{"foo":null}}`, `{"mcpServers":{"foo":42}}`} {
+		if err := os.WriteFile(tm.settingsPath, []byte(bad), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if tm.FormatToolList() != "Cannot read tool settings." {
+			t.Fatal("invalid entry not reported")
+		}
+		if store.Remove("entry") == nil || len(store.List()) != 1 {
+			t.Fatal("lost manifest on settings failure")
+		}
+	}
+	if err := os.WriteFile(tm.settingsPath, []byte(`{"mcpServers":{"existing":{"type":"http","url":"https://example.org"}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Remove("entry"); err != nil {
+		t.Fatal(err)
+	}
+	got := tm.FormatToolList()
+	if !strings.Contains(got, "registered: existing (custom)") || !strings.Contains(got, "unavailable: fetch") {
+		t.Fatal(got)
+	}
+}
