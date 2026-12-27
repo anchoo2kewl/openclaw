@@ -18,6 +18,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { deviceId, watchErrors } from './diagnostics.mjs';
 import { chromium } from 'playwright';
 
 const DASHBOARD_URL = process.env.DASHBOARD_URL || 'https://claw.biswas.me';
@@ -48,24 +49,13 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
-// Only print the public device ID. The connect message also contains credentials.
-function deviceId(payload) {
-  let frame;
-  try { frame = JSON.parse(payload); } catch { return null; }
-  const id = frame?.params?.device?.id;
-  return frame?.type === 'req' && frame.method === 'connect' &&
-    typeof id === 'string' && /^[a-f0-9]{64}$/.test(id) ? id : null;
-}
-
 page.on('websocket', socket => {
   socket.on('framesent', ({ payload }) => {
     const id = deviceId(payload);
     if (id) log('Test browser device ID:', id);
   });
 });
-page.on('response', r => {
-  if (r.status() >= 400) log('[http]', r.status());
-});
+watchErrors(page, log);
 
 let hardFail = null;
 try {
