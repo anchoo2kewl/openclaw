@@ -47,6 +47,11 @@ COPY --from=build /openclaw /usr/local/bin/openclaw
 RUN mkdir -p /workspace /home/claw/.claude \
     && chown -R claw:claw /workspace /home/claw
 
+# The native CLI does not require the npm installer at runtime.
+RUN rm /usr/local/bin/npm /usr/local/bin/npx \
+    && rm -r /usr/local/lib/node_modules/npm \
+    && claude --version
+
 USER claw
 ENV HOME=/home/claw
 WORKDIR /workspace
