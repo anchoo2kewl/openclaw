@@ -8,7 +8,7 @@
 //      like "pairing required" or "origin not allowed".
 //   4. Allow three minutes for manual device approval.
 //   5. Writes a screenshot to ./out/<stage>.png and exits non-zero on
-//      any hard failure so CI-style loops can detect regressions.
+//      any hard failure. Each run requires an administrator.
 //
 // Usage:
 //   DASHBOARD_URL=https://claw.biswas.me \
@@ -48,11 +48,23 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
-// Mirror browser console + network errors so failures show up in stdout.
-page.on('console',  m => log('[console]', m.type(), m.text()));
-page.on('pageerror', e => log('[pageerror]', e.message));
+// Only print the public device ID. The connect message also contains credentials.
+function deviceId(payload) {
+  let frame;
+  try { frame = JSON.parse(payload); } catch { return null; }
+  const id = frame?.params?.device?.id;
+  return frame?.type === 'req' && frame.method === 'connect' &&
+    typeof id === 'string' && /^[a-f0-9]{64}$/.test(id) ? id : null;
+}
+
+page.on('websocket', socket => {
+  socket.on('framesent', ({ payload }) => {
+    const id = deviceId(payload);
+    if (id) log('Test browser device ID:', id);
+  });
+});
 page.on('response', r => {
-  if (r.status() >= 400) log('[http]', r.status(), r.url());
+  if (r.status() >= 400) log('[http]', r.status());
 });
 
 let hardFail = null;
@@ -112,7 +124,7 @@ try {
     page.waitForURL(u => new URL(u).pathname === '/', { timeout: 10_000 }),
     page.click('button[type=submit]'),
   ]);
-  log('login ok, landed on', page.url());
+  log('login ok, landed on', new URL(page.url()).pathname);
   await shot(page, '02-authed-dashboard');
   await checkFaviconLink('authed dashboard');
 
@@ -135,7 +147,7 @@ try {
     }
     break;
   }
-  log('landed on', page.url());
+  log('landed on', new URL(page.url()).pathname);
   await shot(page, '03-gateway-first-load');
 
   // 3. Wait for the Control UI to either show the chat pane or an error.
@@ -154,7 +166,7 @@ try {
     }
 
     if (errText) {
-      log(`attempt ${attempt}: pairing required — verify the device request and approve it manually, then wait for reconnect`);
+      log(`attempt ${attempt}: pairing required — approve only an exact device ID match`);
       await page.waitForTimeout(3000);
       const connectBtn = page.getByRole('button', { name: /connect/i });
       if (await connectBtn.count() > 0) {

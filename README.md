@@ -99,8 +99,9 @@ MIT
 
 ## Gateway device approval
 
-Each new browser needs approval. The gateway smoke test allows three minutes for this step.
-Run `docker compose exec gateway openclaw devices list` from the Compose directory.
-Check the device identity and request time against the browser you control.
-Run `docker compose exec gateway openclaw devices approve <requestId>` only for that request.
-Leave unknown requests pending.
+The smoke test uses a new browser for each run. An administrator has three minutes to approve it.
+Run `sudo docker exec openclaw-gateway openclaw devices list --json` on the Docker host.
+Match the full device ID from the test with one pending request from this run.
+Stop if the ID is missing or ambiguous. Never select by time alone.
+Replace `<requestId>` with that request ID in `sudo docker exec openclaw-gateway openclaw devices approve <requestId>`.
+Leave all other requests pending.
