@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -83,22 +84,7 @@ func (ps *PluginStore) Install(name string) error {
 		return fmt.Errorf("unknown plugin '%s'. Use /plugin catalog to see available plugins", name)
 	}
 
-	ps.mu.Lock()
-	defer ps.mu.Unlock()
-
-	// Save manifest.
-	data, _ := json.MarshalIndent(plugin, "", "  ")
-	manifestPath := filepath.Join(ps.dir, name+".json")
-	if err := os.WriteFile(manifestPath, data, 0o600); err != nil {
-		return fmt.Errorf("save manifest: %w", err)
-	}
-
-	// Register as MCP server.
-	if ps.tools != nil {
-		ps.tools.AddCustomTool(name, plugin.Command, plugin.Args)
-	}
-
-	return nil
+	return ps.install(plugin)
 }
 
 // InstallCustom installs a custom plugin with explicit command/args.
@@ -116,17 +102,44 @@ func (ps *PluginStore) InstallCustom(name, command string, args []string, descri
 		Source:      "custom",
 	}
 
+	return ps.install(plugin)
+}
+
+func validPluginName(name string) bool {
+	return filepath.IsLocal(name) && filepath.Base(name) == name && name != "."
+}
+
+func (ps *PluginStore) install(plugin Plugin) error {
+	if err := checkCommand(plugin.Command); err != nil {
+		return err
+	}
+	name := plugin.Name
+	if !validPluginName(name) {
+		return fmt.Errorf("invalid plugin name")
+	}
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 
 	data, _ := json.MarshalIndent(plugin, "", "  ")
 	manifestPath := filepath.Join(ps.dir, name+".json")
+	previous, err := os.ReadFile(manifestPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	if err := os.WriteFile(manifestPath, data, 0o600); err != nil {
 		return fmt.Errorf("save manifest: %w", err)
 	}
 
 	if ps.tools != nil {
-		ps.tools.AddCustomTool(name, command, args)
+		if err := ps.tools.AddCustomTool(name, plugin.Command, plugin.Args); err != nil {
+			var rollback error
+			if previous == nil {
+				rollback = os.Remove(manifestPath)
+			} else {
+				rollback = os.WriteFile(manifestPath, previous, 0o600)
+			}
+			return errors.Join(err, rollback)
+		}
 	}
 
 	return nil
@@ -135,6 +148,9 @@ func (ps *PluginStore) InstallCustom(name, command string, args []string, descri
 // Remove uninstalls a plugin.
 func (ps *PluginStore) Remove(name string) error {
 	name = strings.ToLower(strings.TrimSpace(name))
+	if !validPluginName(name) {
+		return fmt.Errorf("invalid plugin name")
+	}
 
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
@@ -202,6 +218,10 @@ func FormatCatalog() string {
 	var sb strings.Builder
 	sb.WriteString("Plugin catalog:\n\n")
 	for name, p := range pluginCatalog {
+		if checkCommand(p.Command) != nil {
+			fmt.Fprintf(&sb, "  %s (requires %s)\n", name, p.Command)
+			continue
+		}
 		fmt.Fprintf(&sb, "  %s — %s\n", name, p.Description)
 	}
 	sb.WriteString("\nUse /plugin install <name> to install.\n")
