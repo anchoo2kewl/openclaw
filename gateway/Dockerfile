@@ -17,7 +17,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates git tini curl \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g npm@12.2.3 && npm install -g openclaw@${OPENCLAW_VERSION} \
+    && npm install -g npm@12.2.3 && npm install -g --allow-scripts=openclaw openclaw@${OPENCLAW_VERSION} \
     && openclaw --version
 
 RUN groupadd --gid 10002 gateway \
