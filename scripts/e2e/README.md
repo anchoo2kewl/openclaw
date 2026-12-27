@@ -1,5 +1,7 @@
 # openclaw end-to-end smoke test
 
+Read the [device approval procedure](../../README.md#gateway-device-approval) before each run. An administrator must approve the test browser.
+
 Playwright script that exercises the full login → open gateway → wait for
 chat flow against a running deployment. Catches regressions that unit
 tests miss — WebSocket routing, cookie auth, gateway pairing, etc.
