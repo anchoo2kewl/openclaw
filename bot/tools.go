@@ -13,8 +13,8 @@ import (
 // ToolManager manages MCP server configurations for Claude Code.
 // It reads/writes the Claude Code settings.json to enable tool integrations.
 type ToolManager struct {
-	mu          sync.Mutex
-	claudeHome  string // path to .claude directory
+	mu           sync.Mutex
+	claudeHome   string // path to .claude directory
 	settingsPath string
 }
 
@@ -23,11 +23,6 @@ type mcpServerConfig struct {
 	Command string            `json:"command"`
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
-}
-
-// claudeSettings is a subset of Claude Code's settings.json that we manage.
-type claudeSettings struct {
-	MCPServers map[string]mcpServerConfig `json:"mcpServers,omitempty"`
 }
 
 // builtinTools are pre-configured MCP servers that can be enabled by name.
@@ -65,23 +60,51 @@ func NewToolManager(claudeHome string) *ToolManager {
 	}
 }
 
-func (tm *ToolManager) loadSettings() claudeSettings {
+// Keep all unrelated settings and server definitions intact.
+func (tm *ToolManager) readSettings() (map[string]json.RawMessage, map[string]json.RawMessage, error) {
+	root := make(map[string]json.RawMessage)
+	servers := make(map[string]json.RawMessage)
 	data, err := os.ReadFile(tm.settingsPath)
+	if os.IsNotExist(err) {
+		return root, servers, nil
+	}
 	if err != nil {
-		return claudeSettings{MCPServers: make(map[string]mcpServerConfig)}
+		return nil, nil, err
 	}
-	var s claudeSettings
-	if err := json.Unmarshal(data, &s); err != nil {
-		return claudeSettings{MCPServers: make(map[string]mcpServerConfig)}
+	if err := json.Unmarshal(data, &root); err != nil || root == nil {
+		return nil, nil, fmt.Errorf("invalid settings object")
 	}
-	if s.MCPServers == nil {
-		s.MCPServers = make(map[string]mcpServerConfig)
+	if raw, ok := root["mcpServers"]; ok {
+		if err := json.Unmarshal(raw, &servers); err != nil || servers == nil {
+			return nil, nil, fmt.Errorf("invalid mcpServers object")
+		}
 	}
-	return s
+	return root, servers, nil
 }
 
-func (tm *ToolManager) saveSettings(s claudeSettings) error {
-	data, err := json.MarshalIndent(s, "", "  ")
+func (tm *ToolManager) updateServer(name string, config *mcpServerConfig) error {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	root, servers, err := tm.readSettings()
+	if err != nil {
+		return err
+	}
+	if config == nil {
+		if _, ok := servers[name]; !ok {
+			return fmt.Errorf("tool '%s' is not enabled", name)
+		}
+		delete(servers, name)
+	} else {
+		servers[name], err = json.Marshal(config)
+		if err != nil {
+			return err
+		}
+	}
+	root["mcpServers"], err = json.Marshal(servers)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -124,34 +147,29 @@ func (tm *ToolManager) EnableTool(name string) error {
 	if err := checkCommand(builtin.Config.Command); err != nil {
 		return err
 	}
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-
-	settings := tm.loadSettings()
-	settings.MCPServers[name] = builtin.Config
-	return tm.saveSettings(settings)
+	return tm.updateServer(name, &builtin.Config)
 }
 
-// DisableTool removes an MCP server by name.
 func (tm *ToolManager) DisableTool(name string) error {
-	name = strings.ToLower(strings.TrimSpace(name))
-
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-
-	settings := tm.loadSettings()
-	if _, ok := settings.MCPServers[name]; !ok {
-		return fmt.Errorf("tool '%s' is not enabled", name)
-	}
-	delete(settings.MCPServers, name)
-	return tm.saveSettings(settings)
+	return tm.updateServer(strings.ToLower(strings.TrimSpace(name)), nil)
 }
 
 // ListEnabled returns currently enabled MCP servers.
 func (tm *ToolManager) ListEnabled() map[string]mcpServerConfig {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
-	return tm.loadSettings().MCPServers
+	_, servers, err := tm.readSettings()
+	if err != nil {
+		return nil
+	}
+	enabled := make(map[string]mcpServerConfig)
+	for name, raw := range servers {
+		var config mcpServerConfig
+		if json.Unmarshal(raw, &config) == nil {
+			enabled[name] = config
+		}
+	}
+	return enabled
 }
 
 // AvailableToolNames returns a comma-separated list of built-in tool names.
@@ -166,6 +184,9 @@ func (tm *ToolManager) AvailableToolNames() string {
 }
 
 func toolStatus(command string, registered bool) string {
+	if registered && command == "" {
+		return "registered:"
+	}
 	if checkCommand(command) != nil {
 		if registered {
 			return "enabled, command unavailable:"
@@ -181,6 +202,9 @@ func toolStatus(command string, registered bool) string {
 // FormatToolList returns a formatted string of available and enabled tools.
 func (tm *ToolManager) FormatToolList() string {
 	enabled := tm.ListEnabled()
+	if enabled == nil {
+		return "Cannot read tool settings."
+	}
 	var sb strings.Builder
 
 	sb.WriteString("Available tools:\n")
@@ -211,13 +235,5 @@ func (tm *ToolManager) AddCustomTool(name, command string, args []string) error 
 		return fmt.Errorf("tool name is required")
 	}
 
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-
-	settings := tm.loadSettings()
-	settings.MCPServers[name] = mcpServerConfig{
-		Command: command,
-		Args:    args,
-	}
-	return tm.saveSettings(settings)
+	return tm.updateServer(name, &mcpServerConfig{Command: command, Args: args})
 }
