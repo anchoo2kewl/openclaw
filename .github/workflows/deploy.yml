@@ -32,10 +32,10 @@ jobs:
           sudo docker image prune -f >/dev/null 2>&1 || true
           df -h / | tail -1
 
-      - name: Build bot image
+      - name: Build bot and gateway images
         run: |
-          echo "Building bot image (with cache)..."
-          sudo docker compose -f /opt/openclaw/bot/docker-compose.yml build bot
+          echo "Building bot and gateway images..."
+          sudo docker compose -f /opt/openclaw/bot/docker-compose.yml build bot gateway
 
       - name: Restart containers
         run: |

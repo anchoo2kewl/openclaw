@@ -96,3 +96,11 @@ scripts/          Bootstrap + helper scripts (no secrets)
 ## License
 
 MIT
+
+## Gateway device approval
+
+Each new browser needs approval. The gateway smoke test allows three minutes for this step.
+Run `docker compose exec gateway openclaw devices list` from the Compose directory.
+Check the device identity and request time against the browser you control.
+Run `docker compose exec gateway openclaw devices approve <requestId>` only for that request.
+Leave unknown requests pending.
