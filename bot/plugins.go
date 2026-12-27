@@ -126,7 +126,7 @@ func (ps *PluginStore) install(plugin Plugin) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := os.WriteFile(manifestPath, data, 0o600); err != nil {
+	if err := replacePrivateFile(manifestPath, data); err != nil {
 		return fmt.Errorf("save manifest: %w", err)
 	}
 
@@ -136,7 +136,7 @@ func (ps *PluginStore) install(plugin Plugin) error {
 			if previous == nil {
 				rollback = os.Remove(manifestPath)
 			} else {
-				rollback = os.WriteFile(manifestPath, previous, 0o600)
+				rollback = replacePrivateFile(manifestPath, previous)
 			}
 			return errors.Join(err, rollback)
 		}

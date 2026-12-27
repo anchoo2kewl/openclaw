@@ -85,10 +85,28 @@ func (tm *ToolManager) saveSettings(s claudeSettings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(tm.settingsPath, data, 0o600)
+	return replacePrivateFile(tm.settingsPath, data)
+}
+
+func replacePrivateFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".pending-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if closeErr := tmp.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func checkCommand(command string) error {
+	if strings.ContainsRune(command, filepath.Separator) && !filepath.IsAbs(command) {
+		return fmt.Errorf("use a command name or an absolute path for global tools")
+	}
 	if _, err := exec.LookPath(command); err != nil {
 		return fmt.Errorf("command %q is unavailable in this runtime", command)
 	}
@@ -147,6 +165,19 @@ func (tm *ToolManager) AvailableToolNames() string {
 	return strings.Join(names, ", ")
 }
 
+func toolStatus(command string, registered bool) string {
+	if checkCommand(command) != nil {
+		if registered {
+			return "enabled, command unavailable:"
+		}
+		return "unavailable:"
+	}
+	if registered {
+		return "✅"
+	}
+	return "  "
+}
+
 // FormatToolList returns a formatted string of available and enabled tools.
 func (tm *ToolManager) FormatToolList() string {
 	enabled := tm.ListEnabled()
@@ -154,19 +185,18 @@ func (tm *ToolManager) FormatToolList() string {
 
 	sb.WriteString("Available tools:\n")
 	for name, tool := range builtinTools {
-		status := "  "
-		if checkCommand(tool.Config.Command) != nil {
-			status = "unavailable"
-		} else if _, ok := enabled[name]; ok {
-			status = "✅"
+		config, registered := enabled[name]
+		if !registered {
+			config = tool.Config
 		}
+		status := toolStatus(config.Command, registered)
 		fmt.Fprintf(&sb, "%s %s — %s\n", status, name, tool.Description)
 	}
 
 	// Show any custom MCP servers.
-	for name := range enabled {
+	for name, config := range enabled {
 		if _, isBuiltin := builtinTools[name]; !isBuiltin {
-			fmt.Fprintf(&sb, "✅ %s (custom)\n", name)
+			fmt.Fprintf(&sb, "%s %s (custom)\n", toolStatus(config.Command, true), name)
 		}
 	}
 
