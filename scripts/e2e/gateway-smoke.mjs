@@ -6,10 +6,7 @@
 //   3. Waits for the upstream OpenClaw Control UI to either connect
 //      successfully (chat input shows up) or display a terminal error
 //      like "pairing required" or "origin not allowed".
-//   4. If it hits "pairing required", waits a couple of seconds and
-//      clicks Connect again — the background auto-approver running in
-//      the gateway container should have promoted the pending request
-//      by then.
+//   4. Allow three minutes for manual device approval.
 //   5. Writes a screenshot to ./out/<stage>.png and exits non-zero on
 //      any hard failure so CI-style loops can detect regressions.
 //
@@ -144,20 +141,20 @@ try {
   // 3. Wait for the Control UI to either show the chat pane or an error.
   // The upstream markup for the connect card is the form with "Connect"
   // button; the "pairing required" state is a small inline error card.
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + 180_000;
   let finalState = 'unknown';
 
   for (let attempt = 1; Date.now() < deadline; attempt++) {
     // 3a. Is there a "pairing required" / origin error visible?
-    const errText = await page.locator('text=pairing required').first().textContent().catch(() => null);
-    const originErr = await page.locator('text=origin not allowed').first().textContent().catch(() => null);
+    const errText = await page.locator('text=pairing required').first().isVisible();
+    const originErr = await page.locator('text=origin not allowed').first().isVisible();
     if (originErr) {
       hardFail = 'origin not allowed — gateway.controlUi.allowedOrigins missing public hostname';
       break;
     }
 
     if (errText) {
-      log(`attempt ${attempt}: "${errText.trim()}" — waiting 3s for auto-approver, then clicking Connect again`);
+      log(`attempt ${attempt}: pairing required — verify the device request and approve it manually, then wait for reconnect`);
       await page.waitForTimeout(3000);
       const connectBtn = page.getByRole('button', { name: /connect/i });
       if (await connectBtn.count() > 0) {
@@ -196,7 +193,7 @@ try {
     console.error('HARD FAIL:', hardFail);
     process.exitCode = 1;
   } else if (finalState !== 'connected') {
-    console.error('FAIL: gateway chat did not become interactive within 45s');
+    console.error('FAIL: gateway chat did not become interactive within 180s');
     process.exitCode = 1;
   } else {
     console.log('OK: gateway chat is interactive');

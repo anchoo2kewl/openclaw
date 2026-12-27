@@ -5,19 +5,19 @@
 # reproducible. Bind address is forced to 0.0.0.0 inside the container so
 # the sibling bot container can reach it over the shared compose network.
 
-FROM node:22-bookworm-slim
+FROM node:24-trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
     OPENCLAW_STATE_DIR=/home/gateway/.openclaw \
     OPENCLAW_GATEWAY_PORT=18789
 
-ARG OPENCLAW_VERSION=latest
+ARG OPENCLAW_VERSION=2026.12.22
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates git tini curl \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g openclaw@${OPENCLAW_VERSION} \
+    && npm install -g npm@12.2.3 && npm install -g openclaw@${OPENCLAW_VERSION} \
     && openclaw --version
 
 RUN groupadd --gid 10002 gateway \

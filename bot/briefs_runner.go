@@ -381,7 +381,7 @@ func fmtPrice(val float64, currency string) string {
 		return "—"
 	}
 	if currency == "" || currency == "USD" {
-		return fmt.Sprintf("$%,.2f", val)
+		return fmt.Sprintf("$%.2f", val)
 	}
 	return fmt.Sprintf("%.2f %s", val, currency)
 }
