@@ -24,7 +24,14 @@ const fs = require("fs");
 const path = process.argv[1];
 let cfg = {};
 try { cfg = JSON.parse(fs.readFileSync(path, "utf8")); } catch (err) { if (err.code !== "ENOENT") throw err; }
-cfg.gateway = cfg.gateway || {};
+function requireObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Expected a configuration object");
+  }
+  return value;
+}
+requireObject(cfg);
+cfg.gateway = requireObject(cfg.gateway === undefined ? {} : cfg.gateway);
 cfg.gateway.mode = "local";
 cfg.gateway.bind = "lan";
 cfg.gateway.port = parseInt(process.env.OPENCLAW_GATEWAY_PORT || "18789", 10);
@@ -37,7 +44,7 @@ const publicOrigins = (process.env.OPENCLAW_PUBLIC_ORIGINS || "")
   .split(",")
   .map(s => s.trim())
   .filter(Boolean);
-cfg.gateway.controlUi = cfg.gateway.controlUi || {};
+cfg.gateway.controlUi = requireObject(cfg.gateway.controlUi === undefined ? {} : cfg.gateway.controlUi);
 const existing = new Set(cfg.gateway.controlUi.allowedOrigins || []);
 existing.add("http://localhost:18789");
 existing.add("http://127.0.0.1:18789");
@@ -46,14 +53,14 @@ cfg.gateway.controlUi.allowedOrigins = Array.from(existing);
 // The Go bot container owns the Telegram long-poll for @clawdy. Make
 // absolutely sure the upstream gateway never tries to become a second
 // consumer — two processes racing getUpdates drops messages.
-cfg.channels = cfg.channels || {};
+cfg.channels = requireObject(cfg.channels === undefined ? {} : cfg.channels);
 cfg.channels.telegram = { enabled: false };
 
 // Default agent model: pick a Claude Sonnet via the Anthropic direct
 // provider. The ANTHROPIC_API_KEY env var (set via gateway.env from the
 // bot container'\''s CLAUDE_CODE_OAUTH_TOKEN) supplies the credential.
 // We never persist the key into this JSON file — only the chosen model
-// identifier — so the on-disk config is safe to share in screenshots.
+// identifier — so keep the file private because it contains the gateway token.
 cfg.agents = cfg.agents || {};
 cfg.agents.defaults = cfg.agents.defaults || {};
 cfg.agents.defaults.model = cfg.agents.defaults.model || {};

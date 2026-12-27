@@ -28,6 +28,12 @@ printf 'invalid' > "$tmp/openclaw.json"
 if ./entrypoint.sh 2>/dev/null; then exit 1; fi
 test "$(cat "$tmp/openclaw.json")" = invalid
 test ! -e "$tmp/started"
+for invalid in '[]' 'null' '{"gateway":[]}' '{"gateway":null}' '{"gateway":{"controlUi":[]}}' '{"channels":[]}'; do
+  printf '%s' "$invalid" > "$tmp/openclaw.json"
+  if ./entrypoint.sh 2>/dev/null; then exit 1; fi
+  test "$(cat "$tmp/openclaw.json")" = "$invalid"
+  test ! -e "$tmp/started"
+done
 printf '{"other":1}' > "$tmp/openclaw.json"
 ./entrypoint.sh >/dev/null
 test -f "$tmp/started"
